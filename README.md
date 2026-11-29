@@ -395,7 +395,11 @@ almost right, which is worse than broken.
    `z-index` values.
 8. **Glass that must stay crisp sits on a canvas above the blur layer**, not below it.
 9. **`uAlpha < 1` on the front canvas** — an opaque front canvas kills the illusion of depth.
-10. **Every new control must be a URL parameter too** (`?frost=`, `?recede=`, `?sheet=`, `?dpr=`,
+10. **A scroll-edge fade is two mechanisms, not one.** The scroller's `mask-image` fades the DOM; the
+    glass is on a canvas and needs the same ramp applied per surface in `rectOf` (`FADE`, 16px). Ship
+    them with the same band width and keep the scroller's padding ≥ that band, or the first and last
+    rows sit permanently half-faded at rest.
+11. **Every new control must be a URL parameter too** (`?frost=`, `?recede=`, `?sheet=`, `?dpr=`,
     `?still=`, `?lite=`). It is the only way to hand a look to someone else or to reproduce a bug.
 
 Verification habits that paid for themselves here:
