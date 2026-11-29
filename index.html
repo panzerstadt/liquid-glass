@@ -108,8 +108,15 @@ body.lite .blurb{backdrop-filter:none!important;-webkit-backdrop-filter:none!imp
 body.lite #frost{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 
 @media(max-width:900px){
-  /* mobile is a scrollable sheet of content over a fixed backdrop: nothing is hidden */
-  html,body{height:auto;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:none}
+  /* mobile is a scrollable sheet of content over a fixed backdrop: nothing is hidden.
+     iOS collapses its browser chrome while the DOCUMENT scrolls, and the layout viewport — every
+     `position:fixed` element included — re-resolves with it, so the page appears to shift mid-gesture.
+     Lock `html` and scroll the body instead: the document never scrolls, the chrome never animates,
+     and the viewport is one fixed size for the whole session. Everything sized from the canvas rect
+     (VIEW) then stays put too. */
+  html{height:100%;overflow:hidden}
+  body{height:100vh;height:100dvh;overflow-y:auto;overflow-x:hidden;
+    -webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
   .brand{left:16px;top:16px}
   .hamb{bottom:calc(16px + env(safe-area-inset-bottom,0px));left:16px;width:52px;height:52px}
   .panel{left:12px;right:12px;top:auto;bottom:calc(78px + env(safe-area-inset-bottom,0px));width:auto;
