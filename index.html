@@ -162,36 +162,36 @@ body.lite #frost{backdrop-filter:none!important;-webkit-backdrop-filter:none!imp
     </div>
   </div>
 
-  <div class="grp"><div class="top"><label>rim</label><output id="o-rim">2.0px</output></div>
-    <input id="rim" type="range" min="1" max="8" step="0.5" value="2"></div>
+  <div class="grp"><div class="top"><label>rim</label><output id="o-rim">1.0px</output></div>
+    <input id="rim" type="range" min="0.5" max="8" step="0.5" value="1"></div>
 
-  <div class="grp"><div class="top"><label>depth</label><output id="o-dep">0.074</output></div>
-    <input id="dep" type="range" min="0" max="0.14" step="0.002" value="0.074"></div>
+  <div class="grp"><div class="top"><label>depth</label><output id="o-dep">0.140</output></div>
+    <input id="dep" type="range" min="0" max="0.14" step="0.002" value="0.14"></div>
 
-  <div class="grp"><div class="top"><label>plateau</label><output id="o-bevel">29px</output></div>
-    <input id="bev" type="range" min="4" max="90" step="1" value="29"></div>
+  <div class="grp"><div class="top"><label>plateau</label><output id="o-bevel">28px</output></div>
+    <input id="bev" type="range" min="4" max="90" step="1" value="28"></div>
 
-  <div class="grp"><div class="top"><label>curve</label><output id="o-cur">2.00</output></div>
-    <input id="cur" type="range" min="1" max="4" step="0.25" value="2"></div>
+  <div class="grp"><div class="top"><label>curve</label><output id="o-cur">1.00</output></div>
+    <input id="cur" type="range" min="1" max="4" step="0.25" value="1"></div>
 
   <div class="grp"><div class="top"><label>frost</label><output id="o-fr">0%</output></div>
     <input id="fr" type="range" min="0" max="1" step="0.02" value="0"></div>
 
-  <div class="grp"><div class="top"><label>fill</label><output id="o-fil">4.5%</output></div>
-    <input id="fil" type="range" min="0" max="0.30" step="0.005" value="0.045"></div>
+  <div class="grp"><div class="top"><label>fill</label><output id="o-fil">6.0%</output></div>
+    <input id="fil" type="range" min="0" max="0.30" step="0.005" value="0.06"></div>
 
   <div class="grp"><div class="top"><label>tint</label><output id="o-ca">42%</output></div>
     <input id="ca" type="range" min="0" max="1" step="0.02" value="0.42"></div>
 
   <div class="row">
-    <div class="grp"><div class="top"><label>light A°</label><output id="o-aa">62</output></div>
-      <input id="aa" type="range" min="0" max="360" step="1" value="62"></div>
-    <div class="grp"><div class="top"><label>A×</label><output id="o-ai">0.75</output></div>
-      <input id="ai" type="range" min="0" max="3.5" step="0.05" value="0.75"></div>
+    <div class="grp"><div class="top"><label>light A°</label><output id="o-aa">94</output></div>
+      <input id="aa" type="range" min="0" max="360" step="1" value="94"></div>
+    <div class="grp"><div class="top"><label>A×</label><output id="o-ai">0.85</output></div>
+      <input id="ai" type="range" min="0" max="3.5" step="0.05" value="0.85"></div>
   </div>
   <div class="row">
-    <div class="grp"><div class="top"><label>light B°</label><output id="o-ba">232</output></div>
-      <input id="ba" type="range" min="0" max="360" step="1" value="232"></div>
+    <div class="grp"><div class="top"><label>light B°</label><output id="o-ba">265</output></div>
+      <input id="ba" type="range" min="0" max="360" step="1" value="265"></div>
     <div class="grp"><div class="top"><label>B×</label><output id="o-bi">0.45</output></div>
       <input id="bi" type="range" min="0" max="3.5" step="0.05" value="0.45"></div>
   </div>
@@ -316,7 +316,10 @@ vec3 glass(vec2 uv, vec2 p, vec2 c, vec2 b, float r, float d, float rimPx, float
      Exceeding this is what produced the crinkle/fold just inside the rim. */
   float push=min(uDepth,bevelW*0.26/max(uCurve,1.0))*prof;
 
-  vec2 e=vec2(max(0.0026,fwidth(p.x)*2.0),0.0);
+  /* The normal's stencil used to be floored at 2.6e-3 p-space — about 2.2 CSS px, i.e. 6.6 device px
+     on a 3x phone. On a 22px bead that quantises the rim into visible bands along the curve. A
+     rounded-rect SDF has a smooth gradient away from the medial axis, so 1-2 device px is right. */
+  vec2 e=vec2(max(fwidth(p.x)*2.0,1.0/uRes.y),0.0);
   vec2 n=normalize(vec2(sdr(pl+e.xy,b,r)-sdr(pl-e.xy,b,r),
                         sdr(pl+e.yx,b,r)-sdr(pl-e.yx,b,r))+vec2(1e-6));
   vec2 duv=vec2(-n.x/a,-n.y)*push;
@@ -359,7 +362,10 @@ vec3 glass(vec2 uv, vec2 p, vec2 c, vec2 b, float r, float d, float rimPx, float
   float key=pow(max(dot(n,uLA),0.0),1.35)*1.45*uIA;
   float sec=pow(max(dot(n,uLB),0.0),1.20)*0.95*uIB;
   float lit=key+sec+0.14;
-  float lip =exp(-pow((tr-0.06)/0.22,2.0));
+  /* 0.22*rimW is ~0.4 CSS px — thinner than a pixel, so the highlight strobes as it follows a curve.
+     Floor the sigma at ~1.3 device px so the band always has a ramp to live on. */
+  float lipSig=max(0.22,1.3/(uRes.y*rimW));
+  float lip =exp(-pow((tr-0.06)/lipSig,2.0));
   float body=smoothstep(0.05,0.40,tr)*(1.0-smoothstep(0.62,1.0,tr));
   float icat=exp(-pow((tr-0.80)/0.20,2.0))*smoothstep(1.02,0.72,tr);
   float rim =lip*0.68+body*0.34+icat*0.16;
@@ -388,8 +394,15 @@ void main(){
     vec2 c=uPanel.xy, b=uPanel.zw;
     float r=min(uPanelR, min(b.x,b.y));
     float d=sdr(p-c,b,r);
-    float aa=max(fwidth(d)*0.8,1e-5);
-    float cov=1.0-smoothstep(-aa,aa,d);
+    float aa=max(fwidth(d)*0.9,1e-5);
+    /* 4-tap rotated grid. The analytic ramp is ~one pixel wide, so on the 45-degree part of a rounded
+       corner the coverage quantises and the eye reads it as jagged — at any DPR. Averaging four SDF
+       samples a quarter device pixel apart grades the boundary without rendering a larger canvas. */
+    vec2 o=vec2(0.25/uRes.y);
+    float cov=0.25*((1.0-smoothstep(-aa,aa,sdr(p+vec2(-o.x,-o.y)-c,b,r)))
+                   +(1.0-smoothstep(-aa,aa,sdr(p+vec2( o.x,-o.y)-c,b,r)))
+                   +(1.0-smoothstep(-aa,aa,sdr(p+vec2(-o.x, o.y)-c,b,r)))
+                   +(1.0-smoothstep(-aa,aa,sdr(p+vec2( o.x, o.y)-c,b,r))));
     /* the draw is scissored to the bounding box: discard the corners so the sharp backdrop
        computed here cannot patch over the surface already painted underneath */
     if(cov<=0.002) discard;
@@ -417,7 +430,7 @@ void main(){
   /* one renderer per canvas: the back one paints the world under the DOM, the front one paints the
      sheet's glass above it (so a CSS blur between them can soften what is behind the sheet without
      touching the sheet itself) */
-  function mkGL(canvas, overlay){
+  function mkGL(canvas, overlay, ss){
     const g=canvas.getContext("webgl2",{antialias:false,alpha:!!overlay,premultipliedAlpha:false,
         powerPreference:"high-performance",preserveDrawingBuffer:!!q.get("pdb")});
     if(!g) return null;
@@ -448,12 +461,16 @@ void main(){
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.LINEAR);
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);
     g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE);
-    return {c:canvas,g,U:Uu,tex:tx,overlay:!!overlay};
+    return {c:canvas,g,U:Uu,tex:tx,overlay:!!overlay,ss:ss||1};
   }
-  const back=mkGL(cv,false);
+  const back=mkGL(cv,false,1);
   if(!back){ document.body.style.background="#0a0a0e"; return; }
   const gl=back.g, u=back.U, tex=back.tex;
-  const front=mkGL(document.getElementById("glf"),true);
+  /* The glass layer is supersampled: it costs fragments only where a surface is (the scissor), so
+     the price is the material's own area, not the screen. Everything in the shader is expressed in
+     CSS px (uPxP, p-space, radii), so a bigger backing store changes nothing but sharpness. */
+  const SS=Math.max(1,Math.min(3,isFinite(parseFloat(q.get("ss")))?parseFloat(q.get("ss")):2));
+  const front=mkGL(document.getElementById("glf"),true,SS)||mkGL(document.getElementById("glf"),true,1);
   const frostEl=document.getElementById("frost");
   let useTex=0, texAspect=1.7778;
 
@@ -467,7 +484,7 @@ void main(){
      top of the specular band land on the boundary pixel and read as a flat, clipped lid. The layout
      does not move — only the drawn silhouette shrinks by this many CSS px per side. */
   const INSETP=Math.max(0,Math.min(4,isFinite(parseFloat(q.get("inset")))?parseFloat(q.get("inset")):1));
-  const S={rim:2.0, dep:0.074, bevel:29, curve:2.0, frost:0.0, fill:0.045, aaDeg:62, ai:0.75, baDeg:232, bi:0.45, ca:0.42};
+  const S={rim:1.0, dep:0.140, bevel:28, curve:1.0, frost:0.0, fill:0.060, aaDeg:94, ai:0.85, baDeg:265, bi:0.45, ca:0.42};
   const num=(k,f)=>{const v=parseFloat(q.get(k)); if(isFinite(v)) f(v);};
   num("rim",v=>S.rim=v); num("dep",v=>S.dep=v); num("bevel",v=>S.bevel=v); num("curve",v=>S.curve=v);
   num("frost",v=>S.frost=v); num("aa",v=>S.aaDeg=v); num("ai",v=>S.ai=v); num("ba",v=>S.baDeg=v);
@@ -621,8 +638,15 @@ void main(){
     const w=Math.round(VIEW.w*dpr), h=Math.round(VIEW.h*dpr);
     for(const R of [back,front]){
       if(!R) continue;
-      if(R.c.width!==w||R.c.height!==h){R.c.width=w;R.c.height=h;}
-      R.g.viewport(0,0,w,h);
+      if(R===front){
+        /* Sample the glass layer up, but only as far as a ~5M-pixel budget allows: on a 375x664 phone
+           that is ~1.6x the screen's own density, which is where a 1px rim stops stepping. */
+        const perCSS=Math.min(dpr*SS,Math.sqrt(5.0e6/(VIEW.w*VIEW.h)));
+        R.ss=Math.max(1,perCSS/dpr);
+      }
+      const rw=Math.round(w*(R.ss||1)), rh=Math.round(h*(R.ss||1));
+      if(R.c.width!==rw||R.c.height!==rh){R.c.width=rw;R.c.height=rh;}
+      R.g.viewport(0,0,rw,rh);
     }
   }
   addEventListener("resize",resize); resize();
@@ -670,14 +694,16 @@ void main(){
     }
     for(const rec of list.map(rectOf)){
       if(!rec) continue;
-      let {x0,y0,x1,y1}=rec.box;
-      const pad=PADP*(cv.width/VIEW.w);   /* CSS px -> device px */
+      /* the box in this renderer's own device pixels (the front canvas carries ss x the back one) */
+      const kk=R.c.width/cv.width;
+      let x0=rec.box.x0*kk, x1=rec.box.x1*kk, y0=rec.box.y0*kk, y1=rec.box.y1*kk;
+      const pad=PADP*(R.c.width/VIEW.w);   /* CSS px -> device px */
       x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad);
-      x1=Math.min(cv.width,x1+pad); y1=Math.min(cv.height,y1+pad);
+      x1=Math.min(R.c.width,x1+pad); y1=Math.min(R.c.height,y1+pad);
       if(rec.clip){
         const c=boxOf(rec.clip);
-        x0=Math.max(x0,c.x0); x1=Math.min(x1,c.x1);
-        y0=Math.max(y0,c.y0); y1=Math.min(y1,c.y1);
+        x0=Math.max(x0,c.x0*kk); x1=Math.min(x1,c.x1*kk);
+        y0=Math.max(y0,c.y0*kk); y1=Math.min(y1,c.y1*kk);
       }
       if(x1-x0<1||y1-y0<1) continue;
       g.enable(g.SCISSOR_TEST);
@@ -688,10 +714,33 @@ void main(){
     }
     g.disable(g.SCISSOR_TEST);
   }
+  let ssChecked=false;
+  /* A supersampled overlay is only worth anything if the engine actually allocates it: some drivers
+     give you a context that compiles and then paints nothing, which would silently delete the whole
+     glass layer. Probe five points inside the sheet on the first frame and drop back to 1x if the
+     surface came out empty. */
+  function ssProbe(now){
+    if(ssChecked||!front||front.ss<=1.05) return;
+    ssChecked=true;
+    const rec=rectOf(frontSurfaces[0]); if(!rec) return;
+    const k=front.c.width/cv.width, W=front.c.width, H=front.c.height;
+    const x0=rec.box.x0*k, x1=rec.box.x1*k, y0=rec.box.y0*k, y1=rec.box.y1*k;
+    let hit=0;
+    try{
+      const px=new Uint8Array(4), g=front.g;
+      for(const [fx,fy] of [[.5,.25],[.5,.5],[.5,.75],[.25,.5],[.75,.5]]){
+        g.readPixels(Math.round(x0+(x1-x0)*fx),Math.round(y0+(y1-y0)*fy),1,1,g.RGBA,g.UNSIGNED_BYTE,px);
+        if(px[3]>0) hit++;
+      }
+    }catch(e){ return; }
+    if(!hit){ front.ss=1; resize();
+      pass(back,now,backSurfaces); pass(front,now,frontSurfaces); }
+  }
   function frame(now){
     resize();
     pass(back, now, backSurfaces);
     pass(front, now, frontSurfaces);
+    ssProbe(now);
     /* the blur layer only exists where a second panel is actually under the sheet */
     const pr=panelEl.getBoundingClientRect(), br=blurbEl.getBoundingClientRect();
     const overlap=isOpen() &&

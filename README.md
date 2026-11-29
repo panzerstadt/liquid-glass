@@ -365,16 +365,19 @@ Every knob is exposed both in the drawer and as a query parameter.
 
 | Param | Range | Default | What it does |
 |---|---|---|---|
-| `rim` | 0.5–8 px | 2.0 | width of the specular band |
-| `dep` | 0–0.12 | 0.074 | refraction depth |
-| `bevel` | 4–90 px | 29 | plateau→bevel width (the "tray") |
-| `curve` | 0.5–4 | 2.0 | fillet profile exponent |
+| `rim` | 0.5–8 px | 1.0 | width of the specular band |
+| `dep` | 0–0.14 | 0.140 | refraction depth |
+| `bevel` | 4–90 px | 28 | plateau→bevel width (the "tray") |
+| `curve` | 0.5–4 | 1.00 | fillet profile exponent |
 | `frost` | 0–1 | 0 | blur + chroma drain + scatter, one slider |
-| `fill` | 0–0.30 | 0.045 | how much white-blue is mixed into the pane |
+| `fill` | 0–0.30 | 0.060 | how much white-blue is mixed into the pane |
 | `ca` | 0–1 | 0.42 | dispersion / rim tint |
-| `aa`,`ai` | 0–360°, 0–3.5 | 62°, 0.75 | key light angle and intensity |
-| `ba`,`bi` | 0–360°, 0–3.5 | 232°, 0.45 | fill light angle and intensity |
+| `aa`,`ai` | 0–360°, 0–3.5 | 94°, 0.85 | key light angle and intensity |
+| `ba`,`bi` | 0–360°, 0–3.5 | 265°, 0.45 | fill light angle and intensity |
 | `dpr` | 0.75–4 | `min(devicePixelRatio, 3)` | render scale (lower it on slow machines) |
+| `ss` | 1–3 | 2 | supersampling of the glass layer only (bounded by a 5M-pixel budget) |
+| `inset` | 0–4 px | 1 | the drawn silhouette is inset this far inside its layout box |
+| `pad` | 0–24 px | 8 | scissor padding, so the rim's outer AA ramp is never cut |
 | `still` | flag | — | draw one frame and stop |
 | `lite` | flag | — | disable CSS backdrop filters (software rendering) |
 | `recede` | 0–8 px | 0.3 | blur applied to the card behind an open sheet |
