@@ -347,6 +347,9 @@ almost right, which is worse than broken.
 
 Verification habits that paid for themselves here:
 
+- **Copy settings must be generated from a table, never hand-written**: the template silently
+  dropped every knob added after it (`inset`, `pad`, `ss`), and the backdrop was never in it, so a
+  tuned look came back missing half its values.
 - `?debug=1` prints the canvas box, the window box and the effective scale — the fastest way to see a
   viewport disagreement on a device you cannot attach a debugger to.
 - `window.__map()` returns every surface as `{dom, css}`: the DOM size and the size the shader will

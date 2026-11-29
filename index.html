@@ -472,7 +472,7 @@ void main(){
   const SS=Math.max(1,Math.min(3,isFinite(parseFloat(q.get("ss")))?parseFloat(q.get("ss")):2));
   const front=mkGL(document.getElementById("glf"),true,SS)||mkGL(document.getElementById("glf"),true,1);
   const frostEl=document.getElementById("frost");
-  let useTex=0, texAspect=1.7778;
+  let useTex=0, texAspect=1.7778, curBg="bg2";   /* short token, matches the ?bg= param */
 
   /* The scissor is the shape's bounding box, so a surface's own anti-aliasing ramp — half of it lies
      *outside* the boundary — was being guillotined: the outermost row of the rim rendered as a hard
@@ -491,9 +491,19 @@ void main(){
   num("bi",v=>S.bi=v); num("ca",v=>S.ca=v); num("fill",v=>S.fill=v);
 
   const el=id=>document.getElementById(id);
-  const cfg=()=>`rim ${S.rim.toFixed(1)}px · depth ${S.dep.toFixed(3)} · plateau ${Math.round(S.bevel)}px · `+
-    `curve ${S.curve.toFixed(2)} · frost ${Math.round(S.frost*100)}% · fill ${(S.fill*100).toFixed(1)}% · A ${Math.round(S.aaDeg)}°×${S.ai.toFixed(2)} · `+
-    `B ${Math.round(S.baDeg)}°×${S.bi.toFixed(2)} · tint ${Math.round(S.ca*100)}%`;
+  /* Generated from a table, so a knob can no longer be left out of the copied line: the old
+     hand-written template silently dropped every knob added after it (inset, pad, ss). Items with a
+     third field are only printed when they differ from the default. */
+  const CFG=[
+    ["rim",()=>S.rim.toFixed(1)+"px"], ["depth",()=>S.dep.toFixed(3)], ["plateau",()=>Math.round(S.bevel)+"px"],
+    ["curve",()=>S.curve.toFixed(2)], ["frost",()=>Math.round(S.frost*100)+"%"], ["fill",()=>(S.fill*100).toFixed(1)+"%"],
+    ["A",()=>Math.round(S.aaDeg)+"°×"+S.ai.toFixed(2)], ["B",()=>Math.round(S.baDeg)+"°×"+S.bi.toFixed(2)],
+    ["tint",()=>Math.round(S.ca*100)+"%"],
+    ["inset",()=>INSETP+"px",()=>INSETP!==1],
+    ["pad",()=>PADP+"px",()=>PADP!==8],
+    ["ss",()=>String(SS),()=>SS!==2]
+  ];
+  const cfg=()=>CFG.filter(e=>!e[2]||e[2]()).map(e=>e[0]+" "+e[1]()).join(" · ")+" · bg "+curBg;
   function sync(){
     el("o-rim").textContent=S.rim.toFixed(1)+"px";
     el("o-dep").textContent=S.dep.toFixed(3);
@@ -535,7 +545,10 @@ void main(){
 
   /* backdrop */
   function setBg(src){
-    if(src==="grid"){ useTex=0; return; }
+    /* short token, so the copied line pastes back as ?bg=bg3 / ?bg=grid */
+    curBg=src.replace(/^img\//,"").replace(/\.jpg$/,"");
+    sync();   /* the label is built from curBg: refresh it even though no slider moved */
+    if(src==="grid"){ useTex=0; sync(); return; }
     const im=new Image();
     im.onload=()=>{
       for(const R of [back,front]){
@@ -557,7 +570,8 @@ void main(){
     b.classList.add("on"); setBg(b.dataset.bg);
   });
   const startBg=q.get("bg");
-  if(startBg){ const btn=[...document.querySelectorAll("#thumbs button")].find(b=>b.dataset.bg.endsWith(startBg));
+  if(startBg){ /* match the short token: data-bg is "img/bg3.jpg", so endsWith("bg3") never matched */
+    const btn=[...document.querySelectorAll("#thumbs button")].find(b=>b.dataset.bg.replace(/^img\//,"").replace(/\.jpg$/,"")===startBg);
     if(btn) btn.click(); } else { setBg("img/bg2.jpg"); document.querySelectorAll("#thumbs button")[2].classList.add("on"); }
 
   let ptr=[0.5,0.5];
