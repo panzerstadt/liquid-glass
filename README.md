@@ -434,7 +434,12 @@ almost right, which is worse than broken.
     glass is on a canvas and needs the same ramp applied per surface in `rectOf` (`FADE`, 16px). Ship
     them with the same band width and keep the scroller's padding ≥ that band, or the first and last
     rows sit permanently half-faded at rest.
-12. **Every new control must be a URL parameter too** (`?frost=`, `?recede=`, `?sheet=`, `?dpr=`,
+12. **Port the material, not the demo.** The reusable unit is `glass()`, the per-surface draw, the rect
+    mapping and the parameter set. The backdrop photos, the procedural grid, the `?bg=` picker and the
+    pointer/scroll parallax (`uPtr` → `uPar`) are lab staging. Copying the parallax into a host page
+    makes the whole page breathe under the cursor, and copying the jpeg drags a demo asset into a
+    product — both have already happened once. The host's own content is the backdrop.
+13. **Every new control must be a URL parameter too** (`?frost=`, `?recede=`, `?sheet=`, `?dpr=`,
     `?ss=`, `?inset=`, `?pad=`, `?bg=`, `?still=`, `?lite=`). It is the only way to hand a look to
     someone else or to reproduce a bug.
 
@@ -479,7 +484,7 @@ Every knob is exposed both in the drawer and as a query parameter.
 | `lite` | flag | — | disable CSS backdrop filters (software rendering) |
 | `recede` | 0–8 px | 0.3 | blur applied to the card behind an open sheet |
 | `sheet` | 0–10 px | frost×5 | blur of the sheet's own backdrop |
-| `bg` | `bg1`–`bg4`, `grid` | `bg2` | backdrop photo (also copied in the config string) |
+| `bg` | `bg1`–`bg4`, `grid` | `bg2` | preview backdrop — an environment, not part of the material |
 
 ---
 
