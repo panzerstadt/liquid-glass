@@ -301,6 +301,57 @@ it stays crisp above the glass.
 
 ---
 
+## Aliasing: why the blurb is clean and the sheet used to not be
+
+Four separate causes, each found by reading pixels rather than looking at a screenshot.
+
+**1. Never cap the render scale below `devicePixelRatio`.** The first build rendered at
+`min(dpr, 2.5)`. On a 3x phone that is an 83% canvas, upscaled 1.2x by the compositor while the DOM
+text beside it is drawn natively — every shader edge looks soft and stair-stepped, and nothing in the
+shader can fix it. Render at `min(devicePixelRatio, 3)`, bounded only by a pixel budget per canvas.
+
+**2. One coordinate system: the canvas' own `getBoundingClientRect()`.** Mapping DOM rects through
+`innerWidth`/`innerHeight` while the canvas follows the *layout* viewport means the two disagree
+whenever Safari's toolbars move, and every pane is scaled and shifted. Divide by the canvas box you
+measured; `window.__map()` prints DOM size against drawn size per surface and they must agree.
+
+**3. The two canvases are composited by different halves of the engine — that is the whole story.**
+The blurb is drawn on `#gl`, below the DOM: its coverage is blended into the backdrop *inside the
+shader* (`mix(backdrop, glass, cov)`), the canvas is exactly device resolution, and it is composited
+1:1, so the ramp that was computed is the ramp that reaches the screen. The sheet and the round
+button live on `#glf`, *above* the DOM, because they must frost the page without softening their own
+rim; that layer only carries alpha and the browser does the final blend. Two consequences:
+
+- A backing store larger than its CSS box is minified by the compositor with a plain bilinear sample
+  and no mipmaps. That resampling lands on the brightest, highest-contrast feature in the page — the
+  rim — and lays a fresh staircase on it. Supersampling the overlay made it *worse*, measurably, while
+  the back canvas stayed clean. Keep the overlay at 1:1. If supersampling is ever needed, render to an
+  offscreen FBO and do the downsample as a shader pass; do not hand the compositor a bigger canvas.
+- Write the overlay **premultiplied** and create the context with `premultipliedAlpha: true` (the
+  browser's default path). Straight alpha forces an extra conversion at composite time, and thin
+  bright rims are exactly where that shows.
+
+**4. In-shader, three things are worth their cost:**
+
+- **Coverage: 4 SDF taps on a rotated quarter-pixel grid.** The analytic ramp is ~1 px wide, so on the
+  45-degree part of a corner the coverage quantises — visible at any DPR. Four taps grade the
+  boundary; the cost is three extra distance evaluations inside the scissor.
+- **The normal's stencil belongs in device pixels** (1–2 px), not in CSS px. A floor of 2.6e-3 in
+  p-space is ~2.2 CSS px — 6.6 device px on a 3x phone — and on a 22px bead that quantises the rim
+  into bands along the curve. A rounded-rect SDF has a smooth gradient away from the medial axis, so
+  a small stencil is safe.
+- **Floor the specular gaussian to ~1.3 device px — and gate it to the rim.** At `rim 1.0px` the lip
+  is 0.22·rimW ≈ 0.4 CSS px wide, i.e. thinner than a pixel, and strobes as it follows a curve.
+  Widening it is right, but the wider tail then reaches `tr = 1`, the flat plateau, where the only
+  modulator left is `lit` — which multiplies the SDF normal, whose interior value flips across each
+  corner's medial axis. That prints the X / hourglass across the whole pane. The floor and the gate
+  `1 - smoothstep(0.85, 1.0, tr)` are a pair: ship them together.
+
+**How to check any of this.** Read the alpha ramp across an edge (values grading 0 → 230 over 2–3
+device px, not 0 → 230 in one step), compare the upper and lower plateau brightness against the left
+and right (an X shows up as a difference of ~20/255), and diff a surface's DOM rect against
+`window.__map()`.
+
 ## Pitfalls: symptom → cause → rule
 
 | Symptom | Cause | Rule |
@@ -380,7 +431,7 @@ Every knob is exposed both in the drawer and as a query parameter.
 | `aa`,`ai` | 0–360°, 0–3.5 | 94°, 0.85 | key light angle and intensity |
 | `ba`,`bi` | 0–360°, 0–3.5 | 265°, 0.45 | fill light angle and intensity |
 | `dpr` | 0.75–4 | `min(devicePixelRatio, 3)` | render scale (lower it on slow machines) |
-| `ss` | 1–3 | 2 | supersampling of the glass layer only (bounded by a 5M-pixel budget) |
+| `ss` | 1–3 | 1 | supersampling of the glass layer only — see the aliasing section before raising it |
 | `inset` | 0–4 px | 1 | the drawn silhouette is inset this far inside its layout box |
 | `pad` | 0–24 px | 8 | scissor padding, so the rim's outer AA ramp is never cut |
 | `still` | flag | — | draw one frame and stop |

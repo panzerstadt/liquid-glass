@@ -44,11 +44,15 @@ body{background:#06060a;color:var(--txt);font:14px/1.5 var(--sans);-webkit-font-
 .blurb code{font:11px/1.5 var(--mono);background:rgba(255,255,255,.10);padding:1px 5px;border-radius:4px}
 
 /* ---------- glass sidebar ---------- */
-.panel{position:fixed;left:22px;top:76px;bottom:92px;width:306px;z-index:9;overflow:auto;
+.panel{position:fixed;left:22px;top:76px;bottom:92px;width:306px;z-index:9;overflow:hidden;
   transform:translateX(calc(-100% - 40px));transition:transform .28s cubic-bezier(.2,.7,.2,1);
-  padding:20px 18px 16px;border-radius:26px;background:transparent;
-  display:flex;flex-direction:column;gap:11px;scrollbar-width:none}
-.panel::-webkit-scrollbar{display:none}
+  padding:0;border-radius:26px;background:transparent}
+/* The scroller is inset from the glass, so a row that is half scrolled out is cut INSIDE the pane
+   instead of flush against its rim — the glass keeps a clean edge and nothing appears to poke
+   through it. This box is also what the shader clips child surfaces to (see `clip` below). */
+.pscroll{position:absolute;inset:10px;overflow:auto;scrollbar-width:none;
+  display:flex;flex-direction:column;gap:11px;padding:10px 8px 6px;border-radius:18px}
+.pscroll::-webkit-scrollbar{display:none}
 body.open .panel{transform:none}
 body.noanim .panel,body.noanim .panel *{transition:none!important}
   body.noanim #frost,body.noanim .blurb{transition:none!important}
@@ -104,12 +108,13 @@ body.lite #frost{backdrop-filter:none!important;-webkit-backdrop-filter:none!imp
   .brand{left:16px;top:16px}
   .hamb{bottom:calc(16px + env(safe-area-inset-bottom,0px));left:16px;width:52px;height:52px}
   .panel{left:12px;right:12px;top:auto;bottom:calc(78px + env(safe-area-inset-bottom,0px));width:auto;
-    max-height:56vh;max-height:56dvh;border-radius:22px;
+    height:56vh;height:56dvh;max-height:56vh;max-height:56dvh;border-radius:22px;
     transform:translateY(calc(100% + 100px))}
   /* no backdrop-filter here: everything the sheet would blur — its own rim, its bevels and the
      shader-drawn knobs — lives in the canvas underneath it, so a backdrop blur softens the material
      itself. The card behind carries its own blur instead (see body.open .blurb). */
   body.open .panel{transform:none}
+  .pscroll{inset:8px;padding:10px 10px 8px}
   body.noanim .panel,body.noanim .panel *{transition:none!important}
   body.noanim #frost,body.noanim .blurb{transition:none!important}
   /* DOM order is brand → blurb → hero; on mobile it reads brand → hero → blurb */
@@ -151,6 +156,7 @@ body.lite #frost{backdrop-filter:none!important;-webkit-backdrop-filter:none!imp
 </section>
 
 <div class="panel" id="panel">
+ <div class="pscroll" id="pscroll">
   <div class="grp">
     <div class="top"><label>background</label></div>
     <div class="thumbs" id="thumbs">
@@ -199,6 +205,7 @@ body.lite #frost{backdrop-filter:none!important;-webkit-backdrop-filter:none!imp
   <div class="config"><span id="cfg">—</span>
     <button id="copy">copy settings</button>
   </div>
+ </div>
 </div>
 
 <button class="hamb" id="hamb" aria-label="settings">
@@ -605,12 +612,13 @@ void main(){
      settings sheet slides up over the blurb (panel z7 > blurb z6) and its glass has to land on top.
      Children of the panel come after the panel itself, and the hamburger is last of all (z9). */
   const panelEl=document.getElementById("panel"), blurbEl=document.getElementById("blurb");
+  const scrollEl=document.getElementById("pscroll");
   /* what is painted under the DOM, and what is painted above it (the sheet and its controls) */
   const backSurfaces=[ {el:blurbEl, r:20, open:()=>true} ];
   const frontSurfaces=[
     {el:panelEl, r:26, open:isOpen},
-    {el:document.getElementById("copy"), r:10, open:isOpen, clip:panelEl},
-    ...[...document.querySelectorAll('.panel .knob')].map(el=>({el, r:11, open:isOpen, clip:panelEl})),
+    {el:document.getElementById("copy"), r:10, open:isOpen, clip:scrollEl},
+    ...[...document.querySelectorAll('.panel .knob')].map(el=>({el, r:11, open:isOpen, clip:scrollEl})),
     {el:document.getElementById("hamb"), r:28, open:()=>true}
   ];
   const surfaces=[...backSurfaces,...frontSurfaces];
