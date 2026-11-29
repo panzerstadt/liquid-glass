@@ -8,6 +8,14 @@ handle and sheet on the page is the same fragment shader.
 
 Open `index.html` in a browser. That's the whole install.
 
+**Where it stands.** Shipped defaults: `rim 1.0px · depth 0.140 · plateau 28px · curve 1.00 ·
+frost 0% · fill 6.0% · A 94°×0.85 · B 265°×0.45 · tint 42%`. Tuned by eye on an iPhone (Safari,
+3x, 375×664) and checked on desktop; the surface mapping, DPR and clipping paths are
+resolution-independent, and `?debug=1` exists for the next device that disagrees. Known limits are
+listed at the end of the aliasing section: the sheet's glass must stay at device resolution, and a
+frozen lock screen or a video behind the glass is out of reach — the shader can only refract what it
+can draw or sample.
+
 ![The shader layer only — no DOM text, so you can see the material itself](docs/shader-only.jpg)
 
 *The canvas layer alone. The labels and sliders are DOM painted on top; this is what the shader
@@ -16,7 +24,8 @@ produces underneath them.*
 ```
 liquid-glass/
 ├── index.html      the shader, the page, the controls
-└── img/            four photo backdrops
+├── img/            four photo backdrops
+└── docs/           a render of the shader layer on its own
 ```
 
 ---
@@ -30,6 +39,7 @@ liquid-glass/
 - [4. Drawing: one surface per draw call](#4-drawing-one-surface-per-draw-call)
 - [5. Layering glass over DOM content](#5-layering-glass-over-dom-content)
 - [6. Chrome: sliders made of the same material](#6-chrome-sliders-made-of-the-same-material)
+- [Aliasing: why the blurb is clean and the sheet used to not be](#aliasing-why-the-blurb-is-clean-and-the-sheet-used-to-not-be)
 - [Pitfalls: symptom → cause → rule](#pitfalls-symptom--cause--rule)
 - [For agents: the non-negotiables](#for-agents-the-non-negotiables)
 - [Controls](#controls)
@@ -64,7 +74,7 @@ float sdr(vec2 p, vec2 b, float r){          // rounded-rect signed distance
 }
 
 float shortSide = min(b.x, b.y);
-float bevelW    = min(uBevelPx*uPxP, shortSide*0.45);   // width of the fillet
+float bevelW    = min(uBevelPx*uPxP, shortSide*0.30);   // width of the fillet
 float s         = clamp(-dSmooth/bevelW, 0.0, 1.0);     // 0 at the outer edge, 1 at the plateau
 float prof      = pow(max(sin(s*PI), 0.0), uCurve);     // the fillet's cross-section
 float push      = min(uDepth, bevelW*0.26/max(uCurve,1.0)) * prof;
@@ -80,6 +90,11 @@ Three consequences, all of them the point:
   one curved sheet rather than a beveled box.
 - **`dSmooth` is a 5-tap blurred distance field.** The sharp SDF still has a hint of the medial axis
   in it; blurring it before taking the profile stops that from modulating the fillet width.
+
+The `0.30` cap matters on small surfaces: at `0.45`, a 22px-tall slider bead spends 2 × 9.9px on
+bevel, the two bands meet in the middle, the plateau vanishes and the bead renders as a doubled
+ring — a hollow donut instead of a capsule. `0.30` always leaves a flat interior, and it only binds
+on surfaces smaller than ~3× the bevel width.
 
 The push is **capped** at `bevelW·0.26/curve`. This is not cosmetic: displacement is a *translation*
 of the sample coordinate, and past a certain amplitude the map stops being monotonic — neighbouring
@@ -249,12 +264,19 @@ You cannot have both with one canvas. You need a **depth band**:
 The front canvas draws with `uOverlay = 1`, which changes what `main()` outputs:
 
 ```glsl
-if(uOverlay > 0.5){ col = glassColour; outA = cov * uAlpha; }  // glass only, translucent
-else             { col = mix(backdrop, glassColour, cov*uPanelA); }
+if(uOverlay > 0.5){ outA = cov*uAlpha*uPanelA; col = glassColour*outA; }   // premultiplied
+else             { col = mix(backdrop, glassColour, cov*uPanelA);          /* opaque canvas */ }
 ```
 
 `uAlpha ≈ 0.9` keeps ~10% of the blurred layer visible through the pane, so it still reads as
 translucent glass instead of an opaque card. **That alpha is what sells it.**
+
+Two details in that branch are load-bearing. The colour is written **premultiplied**, and the context
+is created with `premultipliedAlpha: true` — the browser's default path — because straight alpha
+forces an extra conversion at composite time and thin bright rims are where that shows. And
+`uPanelA`, the surface's own opacity, multiplies the alpha **in both branches**: it was once only on
+the back canvas, so anything fading on the sheet (a scroll-edge fade, a closing drawer) stayed at full
+strength until the scissor dropped it — it blinked instead of fading.
 
 Two more pieces make it behave:
 
@@ -298,6 +320,14 @@ Two geometry traps:
 
 The track's white fill runs to the thumb's centre and terminates in a small dot — the dot is DOM, so
 it stays crisp above the glass.
+
+**Scroll edges: clip inside the glass, then fade.** The sheet is a shell with `overflow:hidden` and an
+inset scroller (`.pscroll`, 8px on phones) carries the content, so a half-scrolled row is cut *inside*
+the pane instead of flush against its rim; the shader clips child surfaces to that same box. On top of
+that sits a 16px ramp at each end, and it has to exist twice — `mask-image` on the scroller fades the
+DOM, and `rectOf` applies the same ramp to each child surface's alpha, because the beads are canvas,
+not DOM. Keep the band widths equal and the scroller's padding ≥ that band, or the first and last rows
+sit permanently half-faded.
 
 ---
 
@@ -390,7 +420,8 @@ almost right, which is worse than broken.
    the undisplaced uv.
 4. **Dispersion offsets radially about `uv = 0.5`.**
 5. **One glass surface per draw call**, scissored to its box, with `discard` outside its coverage.
-6. **Surfaces inside a scrolling container are clipped to it** every frame.
+6. **Surfaces inside a scrolling container are clipped to it** every frame — and to the *inset*
+   scroller, not the glass shell, so nothing is sliced by the rim.
 7. **The painter order of the surface list *is* the z-order** — keep it in step with the CSS
    `z-index` values.
 8. **Glass that must stay crisp sits on a canvas above the blur layer**, not below it.
@@ -404,7 +435,8 @@ almost right, which is worse than broken.
     them with the same band width and keep the scroller's padding ≥ that band, or the first and last
     rows sit permanently half-faded at rest.
 12. **Every new control must be a URL parameter too** (`?frost=`, `?recede=`, `?sheet=`, `?dpr=`,
-    `?still=`, `?lite=`). It is the only way to hand a look to someone else or to reproduce a bug.
+    `?ss=`, `?inset=`, `?pad=`, `?bg=`, `?still=`, `?lite=`). It is the only way to hand a look to
+    someone else or to reproduce a bug.
 
 Verification habits that paid for themselves here:
 
@@ -413,8 +445,9 @@ Verification habits that paid for themselves here:
   tuned look came back missing half its values.
 - `?debug=1` prints the canvas box, the window box and the effective scale — the fastest way to see a
   viewport disagreement on a device you cannot attach a debugger to.
-- `window.__map()` returns every surface as `{dom, css}`: the DOM size and the size the shader will
-  draw. They must agree to two decimals; if they do not, the mapping is wrong, not the material.
+- `window.__map()` returns every surface as `{dom, css, a}`: the DOM size, the size the shader will
+  draw, and the alpha it will use (opacity × scroll fade). `dom` and `css` must agree to two decimals;
+  if they do not, the mapping is wrong, not the material.
 - `?still=1` renders one frame — cheap for screenshots and for comparing two settings.
 - Read back computed values (opacity, filter, knob offsets) instead of eyeballing a screenshot;
   transitions make an immediate read lie.
@@ -446,7 +479,7 @@ Every knob is exposed both in the drawer and as a query parameter.
 | `lite` | flag | — | disable CSS backdrop filters (software rendering) |
 | `recede` | 0–8 px | 0.3 | blur applied to the card behind an open sheet |
 | `sheet` | 0–10 px | frost×5 | blur of the sheet's own backdrop |
-| `bg` | `1`–`4`, `grid` | 2 | backdrop photo |
+| `bg` | `bg1`–`bg4`, `grid` | `bg2` | backdrop photo (also copied in the config string) |
 
 ---
 
