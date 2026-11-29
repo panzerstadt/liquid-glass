@@ -395,11 +395,15 @@ almost right, which is worse than broken.
    `z-index` values.
 8. **Glass that must stay crisp sits on a canvas above the blur layer**, not below it.
 9. **`uAlpha < 1` on the front canvas** — an opaque front canvas kills the illusion of depth.
-10. **A scroll-edge fade is two mechanisms, not one.** The scroller's `mask-image` fades the DOM; the
+10. **Per-surface alpha must be applied on *both* canvases.** The front branch originally wrote
+    `cov*uAlpha` and ignored `uPanelA`, so anything faded on the sheet — a scroll-edge fade, a closing
+    drawer — stayed at full strength until the scissor dropped it: it blinked instead of fading. The
+    back canvas mixed `cov*uPanelA`, which is why the bug only showed above the DOM.
+11. **A scroll-edge fade is two mechanisms, not one.** The scroller's `mask-image` fades the DOM; the
     glass is on a canvas and needs the same ramp applied per surface in `rectOf` (`FADE`, 16px). Ship
     them with the same band width and keep the scroller's padding ≥ that band, or the first and last
     rows sit permanently half-faded at rest.
-11. **Every new control must be a URL parameter too** (`?frost=`, `?recede=`, `?sheet=`, `?dpr=`,
+12. **Every new control must be a URL parameter too** (`?frost=`, `?recede=`, `?sheet=`, `?dpr=`,
     `?still=`, `?lite=`). It is the only way to hand a look to someone else or to reproduce a bug.
 
 Verification habits that paid for themselves here:

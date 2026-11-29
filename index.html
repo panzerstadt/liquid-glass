@@ -429,7 +429,10 @@ void main(){
        PREMULTIPLIED — the canvas is created with premultipliedAlpha (the browser's default path),
        and a straight-alpha canvas forces an extra conversion at composite time, which is where
        thin bright rims pick up a fringe. */
-    if(uOverlay>0.5){ outA=cov*uAlpha; col=gc*outA; }
+    /* uPanelA carries the element's own opacity — including the scroll-edge fade computed in
+       rectOf. It was only applied on the back canvas, so on the overlay a surface stayed at full
+       strength until the scissor cut it: the beads blinked out mid-scroll. */
+    if(uOverlay>0.5){ outA=cov*uAlpha*uPanelA; col=gc*outA; }
     else { col=mix(col,gc,cov*uPanelA); }
   }
   outColor=vec4(col,outA);
