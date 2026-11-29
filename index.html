@@ -407,8 +407,11 @@ void main(){
        computed here cannot patch over the surface already painted underneath */
     if(cov<=0.002) discard;
     vec3 gc=glass(uv,p,c,b,r,d,uRimPx,min(b.x,b.y)*1.4);
-    if(uOverlay>0.5){ col=gc; outA=cov*uAlpha; }        /* front canvas: glass only, let the
-                                                          blurred layer below show through */
+    /* front canvas: glass only, let the blurred layer below show through. Its colour is written
+       PREMULTIPLIED — the canvas is created with premultipliedAlpha (the browser's default path),
+       and a straight-alpha canvas forces an extra conversion at composite time, which is where
+       thin bright rims pick up a fringe. */
+    if(uOverlay>0.5){ outA=cov*uAlpha; col=gc*outA; }
     else { col=mix(col,gc,cov*uPanelA); }
   }
   outColor=vec4(col,outA);
@@ -431,7 +434,7 @@ void main(){
      sheet's glass above it (so a CSS blur between them can soften what is behind the sheet without
      touching the sheet itself) */
   function mkGL(canvas, overlay, ss){
-    const g=canvas.getContext("webgl2",{antialias:false,alpha:!!overlay,premultipliedAlpha:false,
+    const g=canvas.getContext("webgl2",{antialias:false,alpha:!!overlay,premultipliedAlpha:true,
         powerPreference:"high-performance",preserveDrawingBuffer:!!q.get("pdb")});
     if(!g) return null;
     const sh=(ty,s)=>{const o=g.createShader(ty);g.shaderSource(o,s);g.compileShader(o);
@@ -469,7 +472,13 @@ void main(){
   /* The glass layer is supersampled: it costs fragments only where a surface is (the scissor), so
      the price is the material's own area, not the screen. Everything in the shader is expressed in
      CSS px (uPxP, p-space, radii), so a bigger backing store changes nothing but sharpness. */
-  const SS=Math.max(1,Math.min(3,isFinite(parseFloat(q.get("ss")))?parseFloat(q.get("ss")):2));
+  /* Default 1. The overlay canvas is composited over the DOM by the browser, and a backing store
+     larger than its CSS box gets minified by that compositor with a plain bilinear sample (no
+     mipmaps) — that resampling lays a fresh staircase on the brightest, highest-contrast thing in
+     the page: the rim. Net effect was worse than no supersampling at all, while the back canvas,
+     which is always 1:1 with the device, stayed clean. `?ss=2` is there to experiment with, but the
+     honest way to supersample a DOM-composited layer is an offscreen FBO plus a box downsample. */
+  const SS=Math.max(1,Math.min(3,isFinite(parseFloat(q.get("ss")))?parseFloat(q.get("ss")):1));
   const front=mkGL(document.getElementById("glf"),true,SS)||mkGL(document.getElementById("glf"),true,1);
   const frostEl=document.getElementById("frost");
   let useTex=0, texAspect=1.7778, curBg="bg2";   /* short token, matches the ?bg= param */
@@ -735,8 +744,10 @@ void main(){
      surface came out empty. */
   function ssProbe(now){
     if(ssChecked||!front||front.ss<=1.05) return;
-    ssChecked=true;
+    /* the drawer is closed on the first frames of a phone session: rectOf is null then, and probing
+       a rect that is off-canvas reads five zeros and wrongly downgrades a healthy layer */
     const rec=rectOf(frontSurfaces[0]); if(!rec) return;
+    ssChecked=true;
     const k=front.c.width/cv.width, W=front.c.width, H=front.c.height;
     const x0=rec.box.x0*k, x1=rec.box.x1*k, y0=rec.box.y0*k, y1=rec.box.y1*k;
     let hit=0;
