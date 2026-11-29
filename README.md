@@ -312,6 +312,7 @@ it stays crisp above the glass.
 | Streaky rosette in a frosted pane | the blur helper dropped its lod argument, so every tap was sharp | verify the lod actually reaches `textureLod` |
 | Bands following the bevel | frost radius / lod scaled by the distance field | frost is a flat plane: constant radius, constant lod, undisplaced uv |
 | Frost looks like a blurry photo | blur without chroma drain and scatter | one slider: blur + desaturate + lit-side lift |
+| X / hourglass across a *plain* pane at a thin rim (1px) | the specular lip's gaussian tail was widened by the device-pixel floor, so it survived to `tr=1` — the plateau — where the only modulator left is `lit`, which multiplies the SDF normal; that normal flips across each corner's medial axis | gate the rim bands to `1-smoothstep(0.85,1.0,tr)`: exactly zero in the plateau, untouched where the bands live |
 | X / hourglass across a frosted pane | broad shading driven by the SDF normal (corner bisectors) | shade broad areas with a linear ramp across the shape |
 | Dark squares around small overlay glass | scissor box corners re-composite the backdrop | `discard` outside the shape's coverage |
 | Glass keeps painting after scrolling out of its panel | the canvas is fixed, the element's rect is not clipped | intersect with the scroll container's box each frame |

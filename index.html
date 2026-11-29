@@ -368,7 +368,13 @@ vec3 glass(vec2 uv, vec2 p, vec2 c, vec2 b, float r, float d, float rimPx, float
   float lip =exp(-pow((tr-0.06)/lipSig,2.0));
   float body=smoothstep(0.05,0.40,tr)*(1.0-smoothstep(0.62,1.0,tr));
   float icat=exp(-pow((tr-0.80)/0.20,2.0))*smoothstep(1.02,0.72,tr);
-  float rim =lip*0.68+body*0.34+icat*0.16;
+  /* The lip's gaussian has a long tail. Widening it to stay visible at rim ~1px (lipSig floor) made
+     that tail survive all the way to tr=1, i.e. into the flat plateau — where the only thing left to
+     modulate it is `lit`, which is driven by the SDF normal. The interior normal flips across each
+     corner's medial axis, so the tail printed the classic X / hourglass across the whole pane. Gate
+     the rim to its band: exactly zero in the plateau, untouched below tr=0.85 where the bands live. */
+  float rimGate=1.0-smoothstep(0.85,1.0,tr);
+  float rim =(lip*0.68+body*0.34+icat*0.16)*rimGate;
   float corner=1.0-abs(abs(n.x)-abs(n.y));
   rim*=1.0+0.45*corner*corner;
   float glint=pow(max(dot(n,uLA),0.0),14.0)*uIA+pow(max(dot(n,uLB),0.0),14.0)*uIB*0.6;
