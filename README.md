@@ -465,14 +465,63 @@ almost right, which is worse than broken.
     glass is on a canvas and needs the same ramp applied per surface in `rectOf` (`FADE`, 16px). Ship
     them with the same band width and keep the scroller's padding ≥ that band, or the first and last
     rows sit permanently half-faded at rest.
-12. **Port the material, not the demo.** The reusable unit is `glass()`, the per-surface draw, the rect
-    mapping and the parameter set. The backdrop photos, the procedural grid, the `?bg=` picker and the
-    pointer/scroll parallax (`uPtr` → `uPar`) are lab staging. Copying the parallax into a host page
-    makes the whole page breathe under the cursor, and copying the jpeg drags a demo asset into a
-    product — both have already happened once. The host's own content is the backdrop.
+12. **Port the material, not the demo — and never the backdrop.** The reusable unit is `glass()`, the
+    per-surface draw, the rect mapping and the parameter set. The photos, the procedural field, the
+    guide lines, the `?bg=` picker and the parallax are lab staging: see
+    [Never copy the backdrop](#never-copy-the-backdrop) below. Both violations have already happened —
+    a host page shipped with `img/bg2.jpg` behind it, and another with the parallax, which made the
+    whole page breathe under the cursor.
 13. **Every new control must be a URL parameter too** (`?frost=`, `?recede=`, `?sheet=`, `?dpr=`,
     `?ss=`, `?inset=`, `?pad=`, `?bg=`, `?still=`, `?lite=`). It is the only way to hand a look to
     someone else or to reproduce a bug.
+
+### Never copy the backdrop
+
+The backdrop is staging. It exists so a lens has something to bend, it is not part of the technique,
+and it is the first thing that gets carried across — a host page without a backdrop looks unfinished,
+so the demo's own is the obvious thing to drop in. **Do not copy any of it:**
+
+- `img/bg1.jpg … img/bg4.jpg`, or a symlink to this repo's `img/` directory;
+- the procedural field body in `bg()`: its three colour lobes, `gridAA()`, and the two horizontal guide
+  lines. Those lines are *measuring instruments* — a straight line through a lens is how refraction is
+  proved at all — not decoration;
+- the backdrop picker, its thumbnails and the `?bg=` token;
+- the pointer/scroll parallax (`uPtr` → `uPar`). In a host page the entire UI drifts as the cursor
+  moves, which reads as a bug, not as glass.
+
+A host page brings a backdrop **it owns**, drawn by the same shader:
+
+- same `bg()` signature, `uUseTex = 0`, colours from the host's own palette or data (its domains, its
+  categories, its graph), a vignette, and per-pixel grain so an 8-bit gradient cannot band;
+- no `uTime`, no `uPar`: a static field lets the frame park, so an idle page costs nothing;
+- or no backdrop at all, with the page's own content as the backdrop.
+
+Only the shader can supply it. A fragment shader cannot sample the DOM or a CSS gradient, so a CSS
+backdrop is never refracted and the two layers visibly disagree — a hand-off that looks like a broken
+shader and is really a layering mistake.
+
+Check the absence instead of trusting the intention:
+
+```
+grep -c "img/" page.html        # must be 0
+grep -n "uPar" page.html        # must be 0, or fed a constant 0
+```
+
+plus no image network requests, and no reference to a path outside the page's own directory.
+
+**Then expect the material to look weaker, and plan for it.** Clear glass over a *smooth* field has
+nothing to refract and nothing to tint from: the frost is a no-op, the rim is a 3px highlight on
+near-black, and a large panel reads as bare text while a small bar or pill still reads fine. This is
+the physics working, not a tuning miss, and it is the moment people reach for rim width, frost, or a
+baked per-surface wash — none of which fixes it, and the last one produces the "this panel has a
+colour, it isn't pure glass" complaint. Two honest remedies:
+
+- give the host backdrop **low-frequency structure derived from the host's own data** (a graph, a
+  spread of areas), so every surface has something to bend;
+- or keep glass on **floating chrome** — a bar, a capsule, a round button — and let content panels be
+  flat.
+
+Decide which before writing the page, and say which in the README.
 
 Verification habits that paid for themselves here:
 
