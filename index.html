@@ -235,6 +235,7 @@ uniform vec2 uRes; uniform float uTime; uniform vec2 uPtr;
 uniform float uDepth, uPxP, uRimPx, uFrost, uFrostPx, uBevelPx, uCurve;
 uniform vec2 uLA, uLB; uniform float uIA, uIB;
 uniform float uFrostLod; uniform float uCA;
+uniform float uFrostBend;   /* 1 = frost is displaced (curved), 0 = flat plane */
 uniform vec4 uPanel;       /* cx, cy, hx, hy of THIS surface, p-space; z<=0 = hidden */
 uniform float uPanelR;
 uniform float uPanelA;   /* surface opacity, so the glass can fade with its DOM element */
@@ -356,7 +357,15 @@ vec3 glass(vec2 uv, vec2 p, vec2 c, vec2 b, float r, float d, float rimPx, float
     /* flat plane: the blurred backdrop is sampled at the UNDISPLACED uv, so no part of the
        frost depends on the bevel/plateau field — the curvature only refines the rim and the
        unfrosted case. Displacing the sample point is what smeared the blur along the bevel. */
-    vec3 c0=bgFrost(uv,fr,uFrost*uFrostLod);
+    /* The flat-plane sample (undisplaced uv) keeps the blur from smearing along the bevel, but it
+       also flattens the material: at high frost the pane loses its lens entirely. uFrostBend=1
+       samples the blurred backdrop at the displaced point instead, so curvature survives frost at
+       the cost of that smear; 0 restores the flat plane. Branch on the knob so a pure mode still
+       costs one 16-tap disc rather than two. */
+    vec3 c0;
+    if(uFrostBend>0.99)      c0=bgFrost(base,fr,uFrost*uFrostLod);
+    else if(uFrostBend<0.01) c0=bgFrost(uv,  fr,uFrost*uFrostLod);
+    else                     c0=mix(bgFrost(uv,fr,uFrost*uFrostLod),bgFrost(base,fr,uFrost*uFrostLod),uFrostBend);
     float fringe=(bg(base+cab,0.0).r-bg(base-cab,0.0).b);
     o=c0+vec3(fringe*0.35,0.0,-fringe*0.35)*(1.0-uFrost*0.7);  /* sharp fringing fights frost */
   }else if(uDepth>0.001){
@@ -479,7 +488,7 @@ void main(){
     g.vertexAttribPointer(loc,2,g.FLOAT,false,0,0);
     const U=n=>g.getUniformLocation(prog,n);
     const Uu={res:U("uRes"),time:U("uTime"),ptr:U("uPtr"),depth:U("uDepth"),pxp:U("uPxP"),
-      rim:U("uRimPx"),frost:U("uFrost"),frostpx:U("uFrostPx"),frostlod:U("uFrostLod"),
+      rim:U("uRimPx"),frost:U("uFrost"),frostpx:U("uFrostPx"),frostlod:U("uFrostLod"),frostbend:U("uFrostBend"),
       la:U("uLA"),lb:U("uLB"),ia:U("uIA"),ib:U("uIB"),ca:U("uCA"),
       tex:U("uTex"),usetex:U("uUseTex"),texasp:U("uTexAspect"),par:U("uPar"),
       panel:U("uPanel"),panelr:U("uPanelR"),panela:U("uPanelA"),
@@ -523,6 +532,8 @@ void main(){
      does not move — only the drawn silhouette shrinks by this many CSS px per side. */
   const INSETP=Math.max(0,Math.min(4,isFinite(parseFloat(q.get("inset")))?parseFloat(q.get("inset")):1));
   const S={rim:1.0, dep:0.140, bevel:28, curve:1.0, frost:0.0, fill:0.060, aaDeg:94, ai:0.85, baDeg:265, bi:0.45, ca:0.42};
+  /* frost bends the sample point through the fillet so the pane keeps its lens at any frost */
+  const FB=Math.max(0,Math.min(1,isFinite(parseFloat(q.get("frostbend")))?parseFloat(q.get("frostbend")):1));
   const num=(k,f)=>{const v=parseFloat(q.get(k)); if(isFinite(v)) f(v);};
   num("rim",v=>S.rim=v); num("dep",v=>S.dep=v); num("bevel",v=>S.bevel=v); num("curve",v=>S.curve=v);
   num("frost",v=>S.frost=v); num("aa",v=>S.aaDeg=v); num("ai",v=>S.ai=v); num("ba",v=>S.baDeg=v);
@@ -539,7 +550,8 @@ void main(){
     ["tint",()=>Math.round(S.ca*100)+"%"],
     ["inset",()=>INSETP+"px",()=>INSETP!==1],
     ["pad",()=>PADP+"px",()=>PADP!==8],
-    ["ss",()=>String(SS),()=>SS!==2]
+    ["ss",()=>String(SS),()=>SS!==2],
+    ["frostbend",()=>String(FB),()=>FB!==1]
   ];
   const cfg=()=>CFG.filter(e=>!e[2]||e[2]()).map(e=>e[0]+" "+e[1]()).join(" · ")+" · bg "+curBg;
   function sync(){
@@ -728,6 +740,7 @@ void main(){
     g.uniform1f(U.frost,S.frost);
     g.uniform1f(U.frostpx,45.0);
     g.uniform1f(U.frostlod,7.0);
+    g.uniform1f(U.frostbend,FB);
     g.uniform1f(U.ca,S.ca);
     g.uniform2f(U.la,Math.cos(S.aaDeg*Math.PI/180),Math.sin(S.aaDeg*Math.PI/180));
     g.uniform2f(U.lb,Math.cos(S.baDeg*Math.PI/180),Math.sin(S.baDeg*Math.PI/180));

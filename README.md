@@ -9,7 +9,8 @@ handle and sheet on the page is the same fragment shader.
 Open `index.html` in a browser. That's the whole install.
 
 **Where it stands.** Shipped defaults: `rim 1.0px · depth 0.140 · plateau 28px · curve 1.00 ·
-frost 0% · fill 6.0% · A 94°×0.85 · B 265°×0.45 · tint 42%`. Tuned by eye on an iPhone (Safari,
+frost 0% · fill 6.0% · A 94°×0.85 · B 265°×0.45 · tint 42%`, and `frostbend 1` for the frost
+sample (see §3a). Tuned by eye on an iPhone (Safari,
 3x, 375×664) and checked on desktop; the surface mapping, DPR and clipping paths are
 resolution-independent, and `?debug=1` exists for the next device that disagrees. Known limits are
 listed at the end of the aliasing section: the sheet's glass must stay at device resolution, and a
@@ -206,6 +207,35 @@ for(int i=0;i<15;i++){
 - **Scatter lift.** A frosted pane catches light on the side facing a lamp:
   `o += lightColour * frost * k * faceLit`, where `faceLit` is a **linear ramp across the shape**
   (never the SDF normal — see above).
+
+---
+
+## 3a. Frost that keeps the lens (`?frostbend=`)
+
+The flat-plane sample above is right about the *radius* and the *kernel*, and wrong about one thing:
+at high frost it also flattens the material. The pane stops bending the backdrop, so a frosted pane
+reads as a rectangle of mist with a bright rim rather than as glass. Sampling the blurred backdrop at
+the **displaced** point instead restores the curvature at any frost, and pays for it with the smear
+along the bevel that the flat plane was avoiding:
+
+```glsl
+vec3 c0 = bgFrost(base, fr, uFrost*uFrostLod);   // uFrostBend = 1: wet lens
+vec3 c0 = bgFrost(uv,   fr, uFrost*uFrostLod);   // uFrostBend = 0: flat plane (previous default)
+```
+
+Branch on the uniform rather than mixing both, so a pure mode still costs one 16-tap disc:
+
+```glsl
+if (uFrostBend > 0.99)      c0 = bgFrost(base, fr, uFrost*uFrostLod);
+else if (uFrostBend < 0.01) c0 = bgFrost(uv,   fr, uFrost*uFrostLod);
+else                        c0 = mix(bgFrost(uv, fr, uFrost*uFrostLod),
+                                     bgFrost(base, fr, uFrost*uFrostLod), uFrostBend);
+```
+
+Default is **1**. `?frostbend=0` gives the old behaviour for comparison, and the knob is printed in
+the copied config line only when it differs from the default, per the "every control is a URL
+parameter" rule. Note this is a look decision, not a correctness one: the smear is real, and it is
+most visible on a long pane at a high depth.
 
 ---
 
