@@ -412,6 +412,41 @@ device px, not 0 → 230 in one step), compare the upper and lower plateau brigh
 and right (an X shows up as a difference of ~20/255), and diff a surface's DOM rect against
 `window.__map()`.
 
+### The split stack is the default, not an upgrade
+
+Assume the page will have a drawer. Every app shell that wants glass grows one — a settings panel, a
+sheet, a popover, a search overlay — and the day it appears the single-canvas architecture is wrong.
+Users say it plainly: *"glass surface overlap always happens, so make it the default implementation
+instead of a single layer surface."* Scaffold the depth band from the first commit, and treat a
+single-canvas page as the exception that has to be justified (no control ever opens over content).
+
+**Surface contract.** A surface is a record, not an element. If it cannot fill all five fields it is
+not ready to draw:
+
+```
+{ el,      // the DOM box that defines it
+  role,    // "under" | "above"  -> decides which canvas paints it
+  z,       // CSS paint order; draw lowest first, children after parents, floating buttons last
+  clip,    // parent scroller, MANDATORY for any surface inside overflow:auto/hidden
+  open(),  // false => rect zeroed, nothing drawn (closed drawer, scrolled-out row)
+  alpha }  // per-surface multiplier; apply it on BOTH canvases
+```
+
+Four of those five exist to stop "errant panels": `role` stops a sheet being painted under its own
+text, `z` stops the glass stacking opposite to the CSS, `clip` stops a row painting outside the panel
+it scrolled out of, `open()` stops a slab appearing where the element is hidden.
+
+**The covered content must recede, and the fade has to reach the shader.** While the sheet is open:
+`transform:scale(.97)` about the top edge, `opacity:.5`, `filter:blur(.3px)`, ~220ms. That fade lives
+on a wrapper element, so `getComputedStyle(child).opacity` still reports `1` — multiply the wrapper's
+factor into each *under* surface's alpha explicitly, or the text fades while its glass stays solid and
+the sheet looks pasted on. 0.3px of blur is the whole effect; 1.3px reads as the page dissolving.
+
+**If the second context cannot be created, fall back — do not leave a hole.** A constrained driver can
+return `null` from the second `getContext("webgl2")`, and the page then looks like the sheet was never
+drawn. Assert it, hide the front canvas, and give the sheet a CSS `backdrop-filter` + ~72% scrim: a
+worse material, but the sheet still covers what is behind it.
+
 ## Pitfalls: symptom → cause → rule
 
 | Symptom | Cause | Rule |
@@ -435,6 +470,10 @@ and right (an X shows up as a difference of ~20/255), and diff a surface's DOM r
 | The back-canvas glass looks clean but the sheet and the round button look stepped | the overlay canvas is composited by the browser over the DOM, and a backing store larger than its CSS box is minified by the compositor with plain bilinear sampling, no mips — resampling the brightest edge in the page, the rim. The back canvas is always 1:1 with the device and never resampled | keep the overlay at device resolution (`ss=1`); supersampling a DOM-composited layer needs an offscreen FBO and a box downsample, not a bigger canvas |
 | The whole page shifts as you scroll on iOS | the *document* scrolls, so Safari collapses its chrome mid-gesture and the layout viewport — fixed elements included — re-resolves | lock `html{height:100%;overflow:hidden}` and scroll the body (`height:100dvh; overflow-y:auto`); the chrome then never animates and the viewport is one size for the session |
 | A hard-edged tinted rectangle sits inside the sheet | the blur layer is composited even at frost 0, and its radius (22px) need not match the panel's (26px) | switch `backdrop-filter` off entirely below ~2% frost; set the layer's radius from the panel's computed style |
+| Glass panels do not move with the page when you scroll; they sit still until the window is resized | the canvases are `position:fixed`, so glass is painted at screen coordinates — and nothing redraws during a scroll | redraw on every `scroll`/`wheel`/`touchmove` with a ~14-frame tail for momentum; park the loop when nothing changed; call a dirty-marker from every input (sliders, drawer toggle, `fonts.ready`, `ResizeObserver`). A fixed canvas with no frame loop is a page whose glass is bolted to the viewport |
+| Some panels are missing entirely until you resize the window | the page drew once, before the fetched content or the fonts had settled, so those surfaces measured 0×0 and were skipped; only `resize` ever drew again | pump 3–4 frames at startup, redraw on `document.fonts.ready` and on a body `ResizeObserver`, then park |
+| An automated check reports `opacity: 1` where the rule says `.5` | a hidden/occluded tab freezes CSS transitions (the computed value never leaves its start), while WebGL keeps running | set `el.style.transition='none'`, force a redraw, then re-read — never diagnose a layering bug from a frozen transition |
+| The sheet is open but its contents show through, crisply | single canvas under the DOM; or a second canvas that failed to create and was never asserted | the depth band above; assert the front context and fall back to a CSS layer if it is null |
 
 ---
 
@@ -471,6 +510,10 @@ almost right, which is worse than broken.
     [Never copy the backdrop](#never-copy-the-backdrop) below. Both violations have already happened —
     a host page shipped with `img/bg2.jpg` behind it, and another with the parallax, which made the
     whole page breathe under the cursor.
+14. **A fixed canvas must redraw while the page scrolls.** Glass is painted at screen coordinates, so
+    the DOM scrolls out from under it. Without a frame loop the panels are welded to the viewport and
+    only jump into place when something else triggers a draw. Redraw per scroll frame with a short
+    tail, mark dirty from every mutation, and park the loop when nothing changed.
 13. **Every new control must be a URL parameter too** (`?frost=`, `?recede=`, `?sheet=`, `?dpr=`,
     `?ss=`, `?inset=`, `?pad=`, `?bg=`, `?still=`, `?lite=`). It is the only way to hand a look to
     someone else or to reproduce a bug.
