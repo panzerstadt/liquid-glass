@@ -42,6 +42,7 @@ liquid-glass/
 - [6. Chrome: sliders made of the same material](#6-chrome-sliders-made-of-the-same-material)
 - [Aliasing: why the blurb is clean and the sheet used to not be](#aliasing-why-the-blurb-is-clean-and-the-sheet-used-to-not-be)
 - [Pitfalls: symptom → cause → rule](#pitfalls-symptom--cause--rule)
+- [Scroll-edge glass on phones: the four ways it goes wrong](#scroll-edge-glass-on-phones-the-four-ways-it-goes-wrong)
 - [For agents: the non-negotiables](#for-agents-the-non-negotiables)
 - [Controls](#controls)
 - [Performance](#performance)
@@ -474,6 +475,45 @@ worse material, but the sheet still covers what is behind it.
 | Some panels are missing entirely until you resize the window | the page drew once, before the fetched content or the fonts had settled, so those surfaces measured 0×0 and were skipped; only `resize` ever drew again | pump 3–4 frames at startup, redraw on `document.fonts.ready` and on a body `ResizeObserver`, then park |
 | An automated check reports `opacity: 1` where the rule says `.5` | a hidden/occluded tab freezes CSS transitions (the computed value never leaves its start), while WebGL keeps running | set `el.style.transition='none'`, force a redraw, then re-read — never diagnose a layering bug from a frozen transition |
 | The sheet is open but its contents show through, crisply | single canvas under the DOM; or a second canvas that failed to create and was never asserted | the depth band above; assert the front context and fall back to a CSS layer if it is null |
+
+| A frosted scroll-edge pane stops dead at Safari's toolbar on one page, while another page visibly runs under it | one page owns the viewport (nested scroller, `height: 100dvh`) and clips at its own box; the other lets the document scroll, so iOS paints it under the bar | `viewport-fit=cover`, then `lvh` on **html, body and the shell together** — `100lvh` on the shell alone is clipped away by `body { height: 100%; overflow: hidden }` |
+| The bottom pane is invisible on a phone but correct on the desktop | the shell is taller than the visible viewport by `lvh − dvh` (≈40px on an iPhone), so a pane anchored to the scroller's bottom spends that much of itself in the strip behind the bar | anchor to the **visible** edge instead: `bottom: calc(100lvh - 100dvh - N)`. No overhang, nothing hidden |
+| Content hard-cuts where the pane ends, and pushing the far edge lower changes nothing | nothing paints below `lvh`: the document cannot scroll there and the scroller's ancestors clip at their own boxes | size the far edge to `lvh − dvh` at most, and spend everything else on **height**. Safari's toolbar floats *inside* `dvh`, so cover upward, never downward |
+| The lit rim reads as a divider between two static blocks | at either extreme of a scroller nothing is crossing the boundary | hide the rim at `scrollTop 0` and at scroll end (`no-rim` on the edge element; scroll + resize + `ResizeObserver`) |
+
+---
+
+## Scroll-edge glass on phones: the four ways it goes wrong
+
+Read this before tuning a scroll edge on iOS; it is the section that cost the most rounds to learn.
+
+1. **`viewport-fit=cover` first.** Without it the layout ends above the chrome and there is nothing
+   to paint into — safe-area insets stay `0px` and every "paint under the bar" change is invisible.
+2. **`lvh`, and on all three boxes.** `svh` = smallest, `dvh` = tracks the chrome, `lvh` = includes
+   the area behind it. `dvh` stops exactly where the bar begins, which is the hard stop. Setting
+   `100lvh` on the shell alone does nothing while `html, body { height: 100% }` — that percentage is
+   the *dynamic* height and `overflow: hidden` clips the difference.
+3. **Anchor the pane to the visible edge, not to the scroller's bottom.** The two differ by
+   `lvh − dvh`. A pane anchored with a negative `bottom` is spending its height on the strip behind
+   the bar; a pane this small then disappears entirely. `bottom: calc(100lvh - 100dvh - N)` with
+   `height: N` is the shape that works, and it is self-documenting.
+4. **Keep the band small and let it be a band.** Once the pane is anchored correctly it does not need
+   height to survive clipping — 30–40px reads as a clean scroll edge. Buying depth with a negative
+   offset is buying surface that does not exist.
+
+**Debug protocol** (an iPhone has no inspector without a Mac):
+
+- ship `?debug=1` on day one, printing `inner`/`visual` viewport, `visualViewport.offsetTop`,
+  `documentElement.clientHeight`, measured `100svh`/`100dvh`/`100lvh`, shell and body heights, and
+  `env(safe-area-inset-bottom)`. `lvh − dvh` is the number every one of these bugs turns on
+- read it as: `shell h == dvh` → the unit is not applying; `shell h == lvh` → applied, and what is
+  left is **sizing**, not clipping
+- never diagnose from a screenshot. Measure the element's box and the viewport together: a 56px pane
+  whose edge sits 40px below the visible bottom leaves 16px on screen, which reads as a hard cut
+  while nothing is clipped at all
+- change one number per round trip and say which one moved; "lower the pane" can mean the top, the
+  far edge, or the fade length, and all three are different knobs (`height` moves the top,
+  `bottom` moves the far edge, `height − |bottom|` is the depth)
 
 ---
 
